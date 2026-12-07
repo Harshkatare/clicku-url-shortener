@@ -3,6 +3,8 @@ import { Request, Response } from "express";
 import { signupSchema, loginSchema } from "./auth.schema.js";
 
 import * as authService from "./auth.service.js";
+import { setRefreshCookie } from "./auth.cookies.js";
+import { parseTelemetry } from "../../lib/telemetry/parse-telemetry.js";
 
 export async function signup(
   req: Request,
@@ -12,13 +14,21 @@ export async function signup(
     req.body
   );
 
+  const telemetry = parseTelemetry(req);
+
   const result = await authService.signup(
-    validatedData
+    validatedData,
+    telemetry
   );
+
+  setRefreshCookie(res, result.refreshToken);
 
   res.status(201).json({
     success: true,
-    data: result,
+    data: {
+      token: result.token,
+      accessToken: result.accessToken,
+    },
   });
 }
 
@@ -31,13 +41,21 @@ export async function login(
     req.body
   );
 
+  const telemetry = parseTelemetry(req);
+
   const result = await authService.login(
-    validatedData
+    validatedData,
+    telemetry
   );
+
+  setRefreshCookie(res, result.refreshToken);
 
   res.status(200).json({
     success: true,
-    data: result,
+    data: {
+      token: result.token,
+      accessToken: result.accessToken,
+    },
   });
 }
 
