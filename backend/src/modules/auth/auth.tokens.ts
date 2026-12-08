@@ -8,6 +8,8 @@ export const ACCESS_TOKEN_TTL = "15m";
 
 export const REFRESH_TOKEN_BYTES = 64;
 
+export const REFRESH_GRACE_WINDOW_MS = 15 * 1000;
+
 export interface RefreshTokenPair {
   token: string;
   tokenHash: string;

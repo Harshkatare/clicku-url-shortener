@@ -23,6 +23,11 @@ router.post(
   asyncHandler(authController.login)
 );
 
+router.post(
+  "/refresh",
+  asyncHandler(authController.refresh)
+);
+
 // Session profile retrieval - authenticated via JWT and protected by global apiRateLimit (100 req / 15m)
 router.get(
   "/me",
