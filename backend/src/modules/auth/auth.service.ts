@@ -37,6 +37,7 @@ type RefreshTxOutcome =
   | { ok: false; message: string };
 
 type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type DbExecutor = typeof db | DbTransaction;
 
 interface RefreshMetadataFallback {
   deviceType: string | null;
@@ -233,11 +234,11 @@ async function findActiveUser(tx: DbTransaction, userId: string) {
 }
 
 async function revokeFamily(
-  tx: DbTransaction,
+  executor: DbExecutor,
   familyId: string,
   now: Date
 ): Promise<void> {
-  await tx
+  await executor
     .update(refreshTokens)
     .set({
       revokedAt: now,
@@ -408,4 +409,25 @@ export async function refresh(
     accessToken: outcome.accessToken,
     ...(outcome.refreshToken ? { refreshToken: outcome.refreshToken } : {}),
   };
+}
+
+export async function logout(
+  rawRefreshToken: string
+): Promise<{ message: string }> {
+  const now = new Date();
+  const tokenHash = hashRefreshToken(rawRefreshToken);
+
+  const [tokenRecord] = await db
+    .select({ familyId: refreshTokens.familyId })
+    .from(refreshTokens)
+    .where(eq(refreshTokens.tokenHash, tokenHash))
+    .limit(1);
+
+  if (!tokenRecord) {
+    throw new UnauthorizedError("Invalid refresh token");
+  }
+
+  await revokeFamily(db, tokenRecord.familyId, now);
+
+  return { message: "Logged out successfully" };
 }

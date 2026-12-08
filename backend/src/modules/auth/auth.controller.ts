@@ -79,35 +79,67 @@ export async function me(
   });
 }
 
-export async function refresh(
-  req: Request,
-  res: Response
-) {
+function extractRefreshCookieToken(req: Request): string {
   const rawRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
 
   if (typeof rawRefreshToken !== "string" || rawRefreshToken.length === 0) {
     throw new UnauthorizedError("Refresh token missing");
   }
 
-  const telemetry = parseTelemetry(req);
+  return rawRefreshToken;
+}
+
+async function runWithRefreshCookie<T>(
+  req: Request,
+  res: Response,
+  fn: (rawRefreshToken: string) => Promise<T>
+): Promise<T> {
+  const rawRefreshToken = extractRefreshCookieToken(req);
 
   try {
-    const result = await authService.refresh(rawRefreshToken, telemetry);
-
-    if (result.refreshToken) {
-      setRefreshCookie(res, result.refreshToken);
-    }
-
-    res.status(200).json({
-      success: true,
-      data: {
-        accessToken: result.accessToken,
-      },
-    });
+    return await fn(rawRefreshToken);
   } catch (error) {
     if (error instanceof UnauthorizedError) {
       clearRefreshCookie(res);
     }
     throw error;
   }
+}
+
+export async function refresh(
+  req: Request,
+  res: Response
+) {
+  const telemetry = parseTelemetry(req);
+
+  const result = await runWithRefreshCookie(req, res, (rawRefreshToken) =>
+    authService.refresh(rawRefreshToken, telemetry)
+  );
+
+  if (result.refreshToken) {
+    setRefreshCookie(res, result.refreshToken);
+  }
+
+  res.status(200).json({
+    success: true,
+    data: {
+      accessToken: result.accessToken,
+    },
+  });
+}
+
+export async function logout(
+  req: Request,
+  res: Response
+) {
+  const result = await runWithRefreshCookie(req, res, (rawRefreshToken) =>
+    authService.logout(rawRefreshToken)
+  );
+
+  clearRefreshCookie(res);
+
+  res.status(200).json({
+    success: true,
+    data: result,
+  });
 }
