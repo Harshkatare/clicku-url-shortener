@@ -1,10 +1,14 @@
 import rateLimit from "express-rate-limit";
 
+import { env } from "../../config/env.js";
+
 export const authRateLimit =
   rateLimit({
     windowMs: 15 * 60 * 1000,
 
     max: 10,
+
+    skip: () => env.NODE_ENV === "test",
 
     message: {
       success: false,
