@@ -7,10 +7,16 @@ import { hashPassword } from "../../lib/hash-password.js";
 import { verifyPassword } from "../../lib/verify-password.js";
 import { ConflictError, NotFoundError, UnauthorizedError } from "../../lib/errors/index.js";
 
+import {
+  changePasswordSchema,
+  setPasswordSchema,
+  deleteAccountSchema,
+  deleteAccountByEmailSchema,
+} from "./user.schema.js";
 import type {
   UpdateProfileInput,
-  ChangePasswordInput,
-  DeleteAccountInput,
+  ChangePasswordRequestInput,
+  DeleteAccountRequestInput,
 } from "./user.schema.js";
 
 export async function updateProfile(userId: string, data: UpdateProfileInput) {
@@ -56,7 +62,7 @@ export async function updateProfile(userId: string, data: UpdateProfileInput) {
   return updatedUser;
 }
 
-export async function changePassword(userId: string, data: ChangePasswordInput) {
+export async function changePassword(userId: string, data: ChangePasswordRequestInput) {
   const user = await db.query.users.findFirst({
     where: eq(users.id, userId),
   });
@@ -65,20 +71,29 @@ export async function changePassword(userId: string, data: ChangePasswordInput) 
     throw new NotFoundError("User not found");
   }
 
-  if (!user.passwordHash) {
-    throw new UnauthorizedError("No password set");
+  let newPassword: string;
+  let message: string;
+
+  if (user.passwordHash) {
+    const parsed = changePasswordSchema.parse(data);
+    const isPasswordValid = await verifyPassword(
+      parsed.currentPassword,
+      user.passwordHash
+    );
+
+    if (!isPasswordValid) {
+      throw new UnauthorizedError("Incorrect current password");
+    }
+
+    newPassword = parsed.newPassword;
+    message = "Password updated successfully";
+  } else {
+    const parsed = setPasswordSchema.parse(data);
+    newPassword = parsed.newPassword;
+    message = "Password set successfully";
   }
 
-  const isPasswordValid = await verifyPassword(
-    data.currentPassword,
-    user.passwordHash
-  );
-
-  if (!isPasswordValid) {
-    throw new UnauthorizedError("Incorrect current password");
-  }
-
-  const newHash = await hashPassword(data.newPassword);
+  const newHash = await hashPassword(newPassword);
 
   await db
     .update(users)
@@ -88,10 +103,10 @@ export async function changePassword(userId: string, data: ChangePasswordInput) 
     })
     .where(eq(users.id, userId));
 
-  return { message: "Password updated successfully" };
+  return { message };
 }
 
-export async function deleteAccount(userId: string, data: DeleteAccountInput) {
+export async function deleteAccount(userId: string, data: DeleteAccountRequestInput) {
   const user = await db.query.users.findFirst({
     where: eq(users.id, userId),
   });
@@ -100,17 +115,23 @@ export async function deleteAccount(userId: string, data: DeleteAccountInput) {
     throw new NotFoundError("User not found");
   }
 
-  if (!user.passwordHash) {
-    throw new UnauthorizedError("No password set");
-  }
+  if (user.passwordHash) {
+    const parsed = deleteAccountSchema.parse(data);
 
-  const isPasswordValid = await verifyPassword(
-    data.password,
-    user.passwordHash
-  );
+    const isPasswordValid = await verifyPassword(
+      parsed.password,
+      user.passwordHash
+    );
 
-  if (!isPasswordValid) {
-    throw new UnauthorizedError("Incorrect password");
+    if (!isPasswordValid) {
+      throw new UnauthorizedError("Incorrect password");
+    }
+  } else {
+    const parsed = deleteAccountByEmailSchema.parse(data);
+
+    if (parsed.confirmEmail !== user.email.trim().toLowerCase()) {
+      throw new UnauthorizedError("Incorrect email confirmation");
+    }
   }
 
   await db.delete(users).where(eq(users.id, userId));

@@ -2,8 +2,8 @@ import { Request, Response } from "express";
 
 import {
   updateProfileSchema,
-  changePasswordSchema,
-  deleteAccountSchema,
+  changePasswordRequestSchema,
+  deleteAccountRequestSchema,
 } from "./user.schema.js";
 import * as userService from "./user.service.js";
 
@@ -18,7 +18,7 @@ export async function updateProfile(req: Request, res: Response) {
 }
 
 export async function changePassword(req: Request, res: Response) {
-  const validatedData = changePasswordSchema.parse(req.body);
+  const validatedData = changePasswordRequestSchema.parse(req.body);
   const result = await userService.changePassword(req.user!.id, validatedData);
 
   res.status(200).json({
@@ -28,7 +28,7 @@ export async function changePassword(req: Request, res: Response) {
 }
 
 export async function deleteAccount(req: Request, res: Response) {
-  const validatedData = deleteAccountSchema.parse(req.body);
+  const validatedData = deleteAccountRequestSchema.parse(req.body);
   const result = await userService.deleteAccount(req.user!.id, validatedData);
 
   res.status(200).json({
