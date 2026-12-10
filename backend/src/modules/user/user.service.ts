@@ -1,8 +1,9 @@
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, isNull, ne } from "drizzle-orm";
 
 import { db } from "../../db/index.js";
 import { users } from "../../db/schema/users.js";
 import { urls } from "../../db/schema/urls.js";
+import { refreshTokens } from "../../db/schema/refresh-tokens.js";
 import { hashPassword } from "../../lib/hash-password.js";
 import { verifyPassword } from "../../lib/verify-password.js";
 import { ConflictError, NotFoundError, UnauthorizedError } from "../../lib/errors/index.js";
@@ -62,7 +63,14 @@ export async function updateProfile(userId: string, data: UpdateProfileInput) {
   return updatedUser;
 }
 
-export async function changePassword(userId: string, data: ChangePasswordRequestInput) {
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function changePassword(
+  userId: string,
+  data: ChangePasswordRequestInput,
+  currentSid?: string
+) {
   const user = await db.query.users.findFirst({
     where: eq(users.id, userId),
   });
@@ -71,39 +79,69 @@ export async function changePassword(userId: string, data: ChangePasswordRequest
     throw new NotFoundError("User not found");
   }
 
-  let newPassword: string;
-  let message: string;
-
-  if (user.passwordHash) {
-    const parsed = changePasswordSchema.parse(data);
-    const isPasswordValid = await verifyPassword(
-      parsed.currentPassword,
-      user.passwordHash
-    );
-
-    if (!isPasswordValid) {
-      throw new UnauthorizedError("Incorrect current password");
-    }
-
-    newPassword = parsed.newPassword;
-    message = "Password updated successfully";
-  } else {
+  if (!user.passwordHash) {
     const parsed = setPasswordSchema.parse(data);
-    newPassword = parsed.newPassword;
-    message = "Password set successfully";
+    const newHash = await hashPassword(parsed.newPassword);
+
+    await db
+      .update(users)
+      .set({
+        passwordHash: newHash,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, userId));
+
+    return { message: "Password set successfully" };
   }
 
-  const newHash = await hashPassword(newPassword);
+  const parsed = changePasswordSchema.parse(data);
+  const isPasswordValid = await verifyPassword(
+    parsed.currentPassword,
+    user.passwordHash
+  );
 
-  await db
-    .update(users)
-    .set({
-      passwordHash: newHash,
-      updatedAt: new Date(),
-    })
-    .where(eq(users.id, userId));
+  if (!isPasswordValid) {
+    throw new UnauthorizedError("Incorrect current password");
+  }
 
-  return { message };
+  const newHash = await hashPassword(parsed.newPassword);
+  const now = new Date();
+  // Floor cutoff to whole seconds so same-second post-change tokens are not rejected by protect's ms comparison.
+  const cutoff = new Date(Math.floor(now.getTime() / 1000) * 1000);
+  const validSid =
+    currentSid && UUID_REGEX.test(currentSid) ? currentSid : undefined;
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(users)
+      .set({
+        passwordHash: newHash,
+        sessionsInvalidatedAt: cutoff,
+        updatedAt: now,
+      })
+      .where(eq(users.id, userId));
+
+    await tx
+      .update(refreshTokens)
+      .set({
+        revokedAt: now,
+        updatedAt: now,
+      })
+      .where(
+        validSid
+          ? and(
+              eq(refreshTokens.userId, userId),
+              isNull(refreshTokens.revokedAt),
+              ne(refreshTokens.familyId, validSid)
+            )
+          : and(
+              eq(refreshTokens.userId, userId),
+              isNull(refreshTokens.revokedAt)
+            )
+      );
+  });
+
+  return { message: "Password updated successfully" };
 }
 
 export async function deleteAccount(userId: string, data: DeleteAccountRequestInput) {

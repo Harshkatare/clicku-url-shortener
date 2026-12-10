@@ -19,7 +19,11 @@ export async function updateProfile(req: Request, res: Response) {
 
 export async function changePassword(req: Request, res: Response) {
   const validatedData = changePasswordRequestSchema.parse(req.body);
-  const result = await userService.changePassword(req.user!.id, validatedData);
+  const result = await userService.changePassword(
+    req.user!.id,
+    validatedData,
+    req.user!.sid
+  );
 
   res.status(200).json({
     success: true,
