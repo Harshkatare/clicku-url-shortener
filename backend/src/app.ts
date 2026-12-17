@@ -1,4 +1,5 @@
-import express from "express";
+import crypto from "crypto";
+import express, { type Request } from "express";
 import helmet from "helmet";
 import cors from "cors";
 import cookieParser from "cookie-parser";
@@ -75,6 +76,76 @@ app.get("/api/v1/health", (_req, res) => {
   res.status(200).json({
     success: true,
     message: "server is running",
+  });
+});
+
+function readHeader(value: string | string[] | undefined): string | null {
+  if (typeof value === "string") {
+    return value.length > 0 ? value : null;
+  }
+  if (Array.isArray(value) && value.length > 0) {
+    const joined = value.join(", ");
+    return joined.length > 0 ? joined : null;
+  }
+  return null;
+}
+
+function getUniqueDiagTokenHeader(req: Request): string | undefined {
+  if (Array.isArray(req.rawHeaders) && req.rawHeaders.length > 0) {
+    let found: string | undefined;
+
+    for (let i = 0; i < req.rawHeaders.length; i += 2) {
+      if (req.rawHeaders[i]?.toLowerCase() === "x-diag-token") {
+        if (found !== undefined) {
+          return undefined;
+        }
+        found = req.rawHeaders[i + 1] ?? "";
+      }
+    }
+
+    return found;
+  }
+
+  const supplied = req.headers["x-diag-token"];
+  return typeof supplied === "string" ? supplied : undefined;
+}
+
+function hasValidDiagToken(req: Request, expected: string | undefined): boolean {
+  const supplied = getUniqueDiagTokenHeader(req);
+  if (!expected || typeof supplied !== "string") {
+    return false;
+  }
+
+  const expectedBuf = Buffer.from(expected, "utf8");
+  const suppliedBuf = Buffer.from(supplied, "utf8");
+
+  if (suppliedBuf.length !== expectedBuf.length) {
+    return false;
+  }
+
+  return crypto.timingSafeEqual(suppliedBuf, expectedBuf);
+}
+
+app.get("/api/v1/health/ip", (req, res) => {
+  if (!hasValidDiagToken(req, env.DIAG_TOKEN)) {
+    return res.status(404).json({
+      success: false,
+      message: "Route not found",
+    });
+  }
+
+  res.setHeader("Cache-Control", "no-store");
+  return res.status(200).json({
+    ip: req.ip ?? null,
+    ips: req.ips ?? [],
+    forwardedFor: readHeader(req.headers["x-forwarded-for"]),
+    remoteAddress: req.socket?.remoteAddress ?? null,
+    edgeHeaders: {
+      xRealIp: readHeader(req.headers["x-real-ip"]),
+      xVercelForwardedFor: readHeader(req.headers["x-vercel-forwarded-for"]),
+      cfConnectingIp: readHeader(req.headers["cf-connecting-ip"]),
+      trueClientIp: readHeader(req.headers["true-client-ip"]),
+    },
   });
 });
 
