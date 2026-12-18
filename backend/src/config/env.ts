@@ -25,8 +25,6 @@ const envSchema = z.object({
 
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
-
-  DIAG_TOKEN: z.string().min(16).optional(),
 });
 
 const parsedEnv =
