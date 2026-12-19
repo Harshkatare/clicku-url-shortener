@@ -1,20 +1,45 @@
 {
-  "rewrites": [
+  "routes": [
     {
-      "source": "/api/:path*",
-      "destination": "https://clicku-url-shortener.onrender.com/api/:path*"
+      "src": "^/api(/.*)?$",
+      "dest": "https://clicku-url-shortener.onrender.com/api$1",
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": {
+            "key": "x-shortlynk-proxy-secret"
+          },
+          "args": "$PROXY_TRUST_SECRET",
+          "env": ["PROXY_TRUST_SECRET"]
+        }
+      ]
     },
     {
-      "source": "/(admin|login|register|signup|signin|logout|signout|auth|account|profile|dashboard|analytics|settings|deactivated|qr-studio|qr|preview|overview|links|urls|pricing|features|faq|about|contact|support|help|docs|blog|terms|privacy|legal|status)",
-      "destination": "/index.html"
+      "handle": "filesystem"
     },
     {
-      "source": "/:slug([A-Za-z0-9_-]{3,50})",
-      "destination": "https://clicku-url-shortener.onrender.com/:slug"
+      "src": "^/(admin|login|register|signup|signin|logout|signout|auth|account|profile|dashboard|analytics|settings|deactivated|qr-studio|qr|preview|overview|links|urls|pricing|features|faq|about|contact|support|help|docs|blog|terms|privacy|legal|status)$",
+      "dest": "/index.html"
     },
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "src": "^/([A-Za-z0-9_-]{3,50})$",
+      "dest": "https://clicku-url-shortener.onrender.com/$1",
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": {
+            "key": "x-shortlynk-proxy-secret"
+          },
+          "args": "$PROXY_TRUST_SECRET",
+          "env": ["PROXY_TRUST_SECRET"]
+        }
+      ]
+    },
+    {
+      "src": "^/(.*)$",
+      "dest": "/index.html"
     }
   ]
 }
