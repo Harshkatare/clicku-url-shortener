@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { isIP } from "node:net";
 import type { Request } from "express";
 import geoip from "geoip-lite";
 import { isbot } from "isbot";
 import { UAParser } from "ua-parser-js";
+import { normalizeIp } from "../client-ip.js";
 
 export interface TelemetryPayload {
   isBot: boolean;
@@ -62,29 +62,8 @@ export function parseTelemetry(req: Request): TelemetryPayload {
   const browser = uaResult.browser.name || null;
   const os = uaResult.os.name || null;
 
-  // Defensive client IP extraction (Gate 2: x-forwarded-for[0] primary with req.ip fallback)
-  const forwarded = req.headers["x-forwarded-for"];
-  let rawIp: string | null = null;
-
-  if (typeof forwarded === "string" && forwarded.trim().length > 0) {
-    const candidate = forwarded.split(",")[0].trim().replace(/^::ffff:/, "");
-    if (isIP(candidate)) {
-      rawIp = candidate;
-    }
-  } else if (Array.isArray(forwarded) && forwarded.length > 0 && typeof forwarded[0] === "string") {
-    const candidate = forwarded[0].split(",")[0].trim().replace(/^::ffff:/, "");
-    if (isIP(candidate)) {
-      rawIp = candidate;
-    }
-  }
-
-  // Fall through to req.ip if forwarded header was absent or contained invalid IP
-  if (!rawIp && typeof req.ip === "string") {
-    const candidate = req.ip.replace(/^::ffff:/, "").trim();
-    if (isIP(candidate)) {
-      rawIp = candidate;
-    }
-  }
+  // Resolved by clientIpMiddleware; falls back to req.ip for direct unit calls
+  const rawIp = req.clientIp ?? normalizeIp(req.ip);
 
   // GeoIP lookup in-memory (raw IP discarded afterward)
   let country: string | null = null;

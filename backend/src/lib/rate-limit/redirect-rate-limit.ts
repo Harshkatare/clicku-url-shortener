@@ -1,11 +1,13 @@
 import rateLimit from "express-rate-limit";
 import { env } from "../../config/env.js";
+import { clientIpKeyGenerator } from "../client-ip.js";
 
 export const redirectRateLimit = rateLimit({
   windowMs: 60 * 1000,
   limit: 500,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: clientIpKeyGenerator,
   skip: () => env.NODE_ENV === "test",
   handler: (req, res) => {
     const isBrowser = req.headers.accept?.includes("text/html");

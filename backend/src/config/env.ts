@@ -25,6 +25,12 @@ const envSchema = z.object({
 
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
+
+  PROXY_TRUST_SECRET: z
+    .string()
+    .min(32)
+    .regex(/^[^\s,$]+$/, "PROXY_TRUST_SECRET must not contain whitespace, commas, or '$'")
+    .optional(),
 });
 
 const parsedEnv =

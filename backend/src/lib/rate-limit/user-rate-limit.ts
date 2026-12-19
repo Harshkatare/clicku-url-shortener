@@ -1,11 +1,13 @@
 import rateLimit from "express-rate-limit";
 import { env } from "../../config/env.js";
+import { clientIpKeyGenerator } from "../client-ip.js";
 
 export const changePasswordRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: clientIpKeyGenerator,
   skip: () => env.NODE_ENV === "test",
   message: {
     success: false,
@@ -18,6 +20,7 @@ export const deleteAccountRateLimit = rateLimit({
   limit: 3,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: clientIpKeyGenerator,
   skip: () => env.NODE_ENV === "test",
   message: {
     success: false,

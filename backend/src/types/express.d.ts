@@ -7,5 +7,6 @@ declare namespace Express {
       };
 
       requestId: string;
+      clientIp?: string;
     }
   }

@@ -1,6 +1,7 @@
 import rateLimit from "express-rate-limit";
 
 import { env } from "../../config/env.js";
+import { clientIpKeyGenerator } from "../client-ip.js";
 
 export const authRateLimit =
   rateLimit({
@@ -9,6 +10,8 @@ export const authRateLimit =
     max: 10,
 
     skip: () => env.NODE_ENV === "test",
+
+    keyGenerator: clientIpKeyGenerator,
 
     message: {
       success: false,

@@ -1,4 +1,5 @@
 import rateLimit from "express-rate-limit";
+import { clientIpKeyGenerator } from "../client-ip.js";
 
 export const demoRateLimit = rateLimit({
   windowMs:
@@ -6,6 +7,7 @@ export const demoRateLimit = rateLimit({
       ? 60 * 1000
       : 24 * 60 * 60 * 1000,
   limit: process.env.NODE_ENV === "development" ? 100 : 3,
+  keyGenerator: clientIpKeyGenerator,
   message: {
     success: false,
     message:

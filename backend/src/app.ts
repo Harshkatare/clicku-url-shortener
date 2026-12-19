@@ -16,13 +16,14 @@ import { apiRateLimit } from "./lib/rate-limit/api-rate-limit.js"
 
 import pinoHttp from "pino-http";
 import { logger } from "./lib/logger.js";
+import { clientIpMiddleware, getTrustProxyHops } from "./lib/client-ip.js";
 import { requestIdMiddleware } from "./middleware/request-id.middleware.js";
 import { env } from "./config/env.js";
 
 
 const app = express();
 
-app.set("trust proxy", env.NODE_ENV === "production" ? 2 : 1);
+app.set("trust proxy", getTrustProxyHops(env.NODE_ENV));
 
 app.use(helmet());
 
@@ -47,6 +48,7 @@ app.use(requestIdMiddleware);
 app.use(
   pinoHttp({
     logger,
+    redact: ['req.headers["x-shortlynk-proxy-secret"]'],
 
     customProps(req) {
       return {
@@ -76,6 +78,8 @@ app.get("/api/v1/health", (_req, res) => {
     message: "server is running",
   });
 });
+
+app.use(clientIpMiddleware);
 
 app.use("/api", apiRateLimit);
 
