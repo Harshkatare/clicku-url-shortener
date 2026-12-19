@@ -31,11 +31,6 @@ const envSchema = z.object({
     .min(32)
     .regex(/^[^\s,$]+$/, "PROXY_TRUST_SECRET must not contain whitespace, commas, or '$'")
     .optional(),
-
-  DIAG_TOKEN: z
-    .string()
-    .min(16)
-    .optional(),
 });
 
 const parsedEnv =

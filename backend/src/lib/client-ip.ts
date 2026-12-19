@@ -25,23 +25,7 @@ export function normalizeIp(value: unknown): string | null {
   return isIP(candidate) ? candidate : null;
 }
 
-export function countRawHeader(req: Request, targetName: string): number {
-  if (!Array.isArray(req.rawHeaders)) {
-    return 0;
-  }
-
-  const loweredTarget = targetName.toLowerCase();
-  let count = 0;
-  for (let i = 0; i + 1 < req.rawHeaders.length; i += 2) {
-    const name = req.rawHeaders[i];
-    if (typeof name === "string" && name.toLowerCase() === loweredTarget) {
-      count += 1;
-    }
-  }
-  return count;
-}
-
-export function getUniqueRawHeader(req: Request, targetName: string): string | null {
+function getUniqueRawHeader(req: Request, targetName: string): string | null {
   if (!Array.isArray(req.rawHeaders)) {
     return null;
   }
@@ -66,7 +50,7 @@ export function getUniqueRawHeader(req: Request, targetName: string): string | n
   return matchedValue;
 }
 
-export function hasValidProxySecret(req: Request): boolean {
+function hasValidProxySecret(req: Request): boolean {
   if (env.NODE_ENV !== "production" || !env.PROXY_TRUST_SECRET) {
     return false;
   }
