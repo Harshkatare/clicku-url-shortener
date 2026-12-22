@@ -4,7 +4,7 @@ import { db } from "../../db/index.js";
 import { users } from "../../db/schema/users.js";
 import { refreshTokens } from "../../db/schema/refresh-tokens.js";
 
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 
 import { hashPassword } from "../../lib/hash-password.js";
 import { verifyPassword } from "../../lib/verify-password.js";
@@ -152,14 +152,23 @@ export async function signup(
   };
 }
 
+const MAX_FAILED_LOGIN_ATTEMPTS = 5;
+const LOCKOUT_DURATION_MINUTES = 15;
+
 export async function login(
   data: LoginInput,
   telemetry: TelemetryPayload
 ) {
-  const existingUser =
-    await db.query.users.findFirst({
-      where: eq(users.email, data.email),
-    });
+  const [existingUser] = await db
+    .select({
+      id: users.id,
+      isActive: users.isActive,
+      passwordHash: users.passwordHash,
+      isLocked: sql<boolean>`coalesce(${users.lockedUntil} > now(), false)`,
+    })
+    .from(users)
+    .where(eq(users.email, data.email))
+    .limit(1);
 
   if (!existingUser) {
     throw new UnauthorizedError(
@@ -177,6 +186,10 @@ export async function login(
     throw new UnauthorizedError("Invalid credentials");
   }
 
+  if (existingUser.isLocked) {
+    throw new UnauthorizedError("Invalid credentials");
+  }
+
   const isPasswordValid =
     await verifyPassword(
       data.password,
@@ -184,6 +197,29 @@ export async function login(
     );
 
   if (!isPasswordValid) {
+    await db
+      .update(users)
+      .set({
+        failedLoginAttempts: sql`CASE
+          WHEN ${users.lockedUntil} IS NOT NULL AND ${users.lockedUntil} <= now() THEN 1
+          ELSE ${users.failedLoginAttempts} + 1
+        END`,
+        lockedUntil: sql`CASE
+          WHEN ${users.lockedUntil} IS NOT NULL AND ${users.lockedUntil} <= now() THEN NULL
+          WHEN ${users.failedLoginAttempts} + 1 >= ${MAX_FAILED_LOGIN_ATTEMPTS}
+            THEN now() + (${LOCKOUT_DURATION_MINUTES} * interval '1 minute')
+          ELSE NULL
+        END`,
+      })
+      .where(
+        and(
+          eq(users.id, existingUser.id),
+          eq(users.isActive, true),
+          isNotNull(users.passwordHash),
+          or(isNull(users.lockedUntil), lte(users.lockedUntil, sql`now()`))
+        )
+      );
+
     throw new UnauthorizedError(
       "Invalid credentials"
     );
@@ -191,7 +227,34 @@ export async function login(
 
   const session = prepareSession(existingUser.id, telemetry);
 
-  await db.insert(refreshTokens).values(session.refreshRow);
+  const loginAccepted = await db.transaction(async (tx) => {
+    const [updatedUser] = await tx
+      .update(users)
+      .set({
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+      })
+      .where(
+        and(
+          eq(users.id, existingUser.id),
+          eq(users.isActive, true),
+          isNotNull(users.passwordHash),
+          or(isNull(users.lockedUntil), lte(users.lockedUntil, sql`now()`))
+        )
+      )
+      .returning({ id: users.id });
+
+    if (!updatedUser) {
+      return false;
+    }
+
+    await tx.insert(refreshTokens).values(session.refreshRow);
+    return true;
+  });
+
+  if (!loginAccepted) {
+    throw new UnauthorizedError("Invalid credentials");
+  }
 
   return {
     token: session.token,
