@@ -11,7 +11,11 @@ import { db, pool } from "../src/db/index.js";
 import { refreshTokens } from "../src/db/schema/refresh-tokens.js";
 import { users } from "../src/db/schema/users.js";
 import { UnauthorizedError } from "../src/lib/errors/index.js";
-import { authRateLimit } from "../src/lib/rate-limit/auth-rate-limit.js";
+import {
+  loginRateLimit,
+  refreshRateLimit,
+  signupRateLimit,
+} from "../src/lib/rate-limit/auth-rate-limit.js";
 import { REFRESH_COOKIE_MAX_AGE_MS } from "../src/modules/auth/auth.cookies.js";
 import authRoutes from "../src/modules/auth/auth.routes.js";
 import * as authService from "../src/modules/auth/auth.service.js";
@@ -175,7 +179,7 @@ describe("POST /api/v1/auth/refresh", () => {
     }
   });
 
-  it("mounts /refresh without authRateLimit while keeping it on /signup and /login", () => {
+  it("mounts distinct rate limiters on /signup, /login, and /refresh and leaves /logout on apiRateLimit only", () => {
     const stack = (
       authRoutes as unknown as {
         stack: Array<{
@@ -196,12 +200,24 @@ describe("POST /api/v1/auth/refresh", () => {
       return layer!.route!.stack.map((item) => item.handle);
     };
 
+    const signupHandles = findPostHandles("/signup");
+    const loginHandles = findPostHandles("/login");
     const refreshHandles = findPostHandles("/refresh");
-    expect(refreshHandles).not.toContain(authRateLimit);
-    expect(refreshHandles).toHaveLength(1);
+    const logoutHandles = findPostHandles("/logout");
 
-    expect(findPostHandles("/signup")).toContain(authRateLimit);
-    expect(findPostHandles("/login")).toContain(authRateLimit);
+    expect(signupHandles).toContain(signupRateLimit);
+    expect(signupHandles).not.toContain(loginRateLimit);
+    expect(signupHandles).not.toContain(refreshRateLimit);
+
+    expect(loginHandles).toContain(loginRateLimit);
+    expect(loginHandles).not.toContain(signupRateLimit);
+    expect(loginHandles).not.toContain(refreshRateLimit);
+
+    expect(refreshHandles).toContain(refreshRateLimit);
+    expect(refreshHandles).not.toContain(signupRateLimit);
+    expect(refreshHandles).not.toContain(loginRateLimit);
+
+    expect(logoutHandles).toHaveLength(1);
   });
 
   it("rejects missing or empty refresh cookie with 401 and zero Set-Cookie", async () => {

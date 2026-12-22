@@ -20,7 +20,11 @@ import {
   analyticsUrlRateLimit,
 } from "../src/lib/rate-limit/analytics-rate-limit.js";
 import { apiRateLimit } from "../src/lib/rate-limit/api-rate-limit.js";
-import { authRateLimit } from "../src/lib/rate-limit/auth-rate-limit.js";
+import {
+  loginRateLimit,
+  refreshRateLimit,
+  signupRateLimit,
+} from "../src/lib/rate-limit/auth-rate-limit.js";
 import { demoRateLimit } from "../src/lib/rate-limit/demo-rate-limit.js";
 import { redirectRateLimit } from "../src/lib/rate-limit/redirect-rate-limit.js";
 import {
@@ -91,7 +95,9 @@ function sendRawRequest(
 
 const LIMITERS = [
   { name: "apiRateLimit", handler: apiRateLimit, limit: 100, skippedInTest: false },
-  { name: "authRateLimit", handler: authRateLimit, limit: 10, skippedInTest: true },
+  { name: "signupRateLimit", handler: signupRateLimit, limit: 5, skippedInTest: true },
+  { name: "loginRateLimit", handler: loginRateLimit, limit: 10, skippedInTest: true },
+  { name: "refreshRateLimit", handler: refreshRateLimit, limit: 30, skippedInTest: true },
   { name: "changePasswordRateLimit", handler: changePasswordRateLimit, limit: 5, skippedInTest: true },
   { name: "deleteAccountRateLimit", handler: deleteAccountRateLimit, limit: 3, skippedInTest: true },
   { name: "analyticsUrlRateLimit", handler: analyticsUrlRateLimit, limit: 30, skippedInTest: true },
@@ -272,7 +278,7 @@ describe("client-ip resolution", () => {
     expect(parseTelemetry(directUnit).ipHash).toBe(sha256Daily("8.8.8.8"));
   });
 
-  it("keys all 9 rate limiters by clientIp, preserves test skips, and works standalone", async () => {
+  it("keys all 11 rate limiters by clientIp, preserves test skips, and works standalone", async () => {
     for (const { name, handler, limit, skippedInTest } of LIMITERS) {
       const testApp = express();
       testApp.set("trust proxy", getTrustProxyHops("production"));

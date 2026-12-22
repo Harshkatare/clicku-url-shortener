@@ -6,25 +6,30 @@ import { asyncHandler } from "../../utils/async-handler.js";
 
 import { protect } from "../../middleware/auth.middleware.js";
 
-import { authRateLimit } from "../../lib/rate-limit/auth-rate-limit.js"
+import {
+  loginRateLimit,
+  refreshRateLimit,
+  signupRateLimit,
+} from "../../lib/rate-limit/auth-rate-limit.js";
 
 const router = Router();
 
 // Auth routes (rate-limited)
 router.post(
   "/signup",
-  authRateLimit,
+  signupRateLimit,
   asyncHandler(authController.signup)
 );
 
 router.post(
   "/login",
-  authRateLimit,
+  loginRateLimit,
   asyncHandler(authController.login)
 );
 
 router.post(
   "/refresh",
+  refreshRateLimit,
   asyncHandler(authController.refresh)
 );
 
